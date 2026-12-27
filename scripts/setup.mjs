@@ -53,21 +53,23 @@ if (cfg.includes("<Add-KV-ID>")) {
 
 // 3. Secrets
 const clientId = await ask("Google OAuth client ID");
-const clientSecret = await ask("Google OAuth client secret");
-if (!clientId || !clientSecret) {
-	console.error("Client ID and secret are required.");
+const owner = await ask("Google email linked to Fitbit");
+if (!clientId || !owner.includes("@")) {
+	console.error("Client ID and owner email are required.");
 	process.exit(1);
 }
 const cookieKey = randomBytes(32).toString("hex");
 for (const [name, value] of [
 	["GOOGLE_CLIENT_ID", clientId],
-	["GOOGLE_CLIENT_SECRET", clientSecret],
+	["OWNER_EMAIL", owner],
 	["COOKIE_ENCRYPTION_KEY", cookieKey],
 ]) {
 	run(`npx wrangler secret put ${name}`, { input: value, quiet: true });
 	console.log(`Secret set: ${name}`);
 }
 
+rl.close();
+run("npx wrangler secret put GOOGLE_CLIENT_SECRET");
 // 4. Deploy
 console.log("\nDeploying…");
 const deployOut = run("npx wrangler deploy", { quiet: true });
@@ -81,7 +83,7 @@ ${url ? `Your server is live at: ${url}` : "Find your URL in the wrangler output
 Next:
   1. In Google Cloud Console → your OAuth client → Authorised redirect URIs, add:
        ${url ?? "<your-worker-url>"}/callback
-  2. In Claude → Settings → Connectors → Add custom connector, paste:
+  2. Ask Muse to connect a custom MCP server at:
        ${url ?? "<your-worker-url>"}/mcp
   3. Click Connect and sign in with Google.
 `);

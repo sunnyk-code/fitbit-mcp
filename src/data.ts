@@ -31,7 +31,7 @@ async function settle<T>(p: Promise<T>): Promise<T | null> {
 	} catch (err) {
 		// Missing scope / no data for a type shouldn't sink the whole request.
 		if (err instanceof HealthApiError && (err.status === 403 || err.status === 404 || err.status === 400)) {
-			console.warn(err.message);
+			console.warn("Unavailable metric", err.status);
 			return null;
 		}
 		throw err;
@@ -75,6 +75,7 @@ export async function getDailyRows(client: HealthClient, days: number): Promise<
 	for (const [type, field] of [
 		["daily-resting-heart-rate", "restingHr"],
 		["daily-heart-rate-variability", "hrvMs"],
+		["daily-sleep-temperature-derivations", "skinDeltaC"],
 	] as const) {
 		jobs.push(
 			settle(client.reconcile(type, { start, end, pageSize: 1000 })).then((points) => {
@@ -92,8 +93,8 @@ export async function getDailyRows(client: HealthClient, days: number): Promise<
 		settle(getSleep(client, days)).then((sleeps) => {
 			for (const s of sleeps ?? []) {
 				const row = rows.get(s.date);
-				if (row && s.hoursAsleep != null && (s.type ?? "SLEEP") !== "NAPPING") {
-					row.sleepHours = Math.round(((row.sleepHours ?? 0) + s.hoursAsleep) * 100) / 100;
+				if (row && s.hoursAsleep != null && s.type !== "SECONDARY" && (s.type ?? "SLEEP") !== "NAPPING") {
+					row.sleepHours = Math.max(row.sleepHours ?? 0, s.hoursAsleep);
 				}
 			}
 		}),

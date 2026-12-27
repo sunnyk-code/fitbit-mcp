@@ -6,7 +6,7 @@
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "fitbit-mcp",
+	"name": "fitbit-muse-personal",
 	"main": "src/index.ts",
 	"compatibility_date": "2025-03-10",
 	"compatibility_flags": ["nodejs_compat"],
@@ -17,7 +17,7 @@
 		}
 	],
 	"observability": {
-		"enabled": true
+		"enabled": false
 	},
 	"dev": {
 		"port": 8788

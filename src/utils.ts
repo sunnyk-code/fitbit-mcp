@@ -109,7 +109,8 @@ export async function refreshAccessToken({
 		}).toString(),
 	});
 	if (!resp.ok) {
-		throw new Error(`Google token refresh failed (${resp.status}): ${await resp.text()}`);
+		const result = await resp.json().catch(() => null) as {error?:string}|null;
+		throw new Error(result?.error === "invalid_grant" ? "invalid_grant" : "Google refresh temporarily unavailable");
 	}
 	return (await resp.json()) as GoogleTokens;
 }
@@ -121,6 +122,7 @@ export async function fetchGoogleUser(accessToken: string): Promise<{ id: string
 	if (!resp.ok) {
 		throw new Error(`Failed to fetch Google user info (${resp.status}): ${await resp.text()}`);
 	}
-	const u = (await resp.json()) as { id: string; name?: string; email: string };
+	const u = (await resp.json()) as { id: string; name?: string; email: string; verified_email?: boolean };
+	if (!u.id || !u.email || u.verified_email !== true) throw new Error("Verified Google account required");
 	return { id: u.id, name: u.name ?? u.email, email: u.email };
 }

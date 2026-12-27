@@ -67,7 +67,8 @@ export class HealthClient {
 		opts: { start: Date; end: Date; pageSize?: number; maxPages?: number },
 	): Promise<RawDataPoint[]> {
 		const field = filterFieldFor(dataType);
-		const filter = `${field} >= "${opts.start.toISOString()}" AND ${field} < "${opts.end.toISOString()}"`;
+		const format = (d: Date) => field.endsWith(".date") ? d.toISOString().slice(0, 10) : d.toISOString();
+		const filter = `${field} >= "${format(opts.start)}" AND ${field} < "${format(opts.end)}"`;
 		const out: RawDataPoint[] = [];
 		let pageToken: string | undefined;
 		const maxPages = opts.maxPages ?? 5;
@@ -95,7 +96,7 @@ export class HealthClient {
 				body: JSON.stringify({
 					range: { start: { date: start }, end: { date: end } },
 					windowSizeDays: 1,
-					pageSize: 1000,
+
 				}),
 			},
 		);
@@ -110,6 +111,8 @@ export class HealthClient {
  */
 export function filterFieldFor(dataType: string): string {
 	const proto = dataType.replace(/-/g, "_");
+	if (proto.startsWith("daily_")) return proto + ".date";
+	if (proto === "sleep") return "sleep.interval.end_time";
 	const sampleTypes = new Set([
 		"heart_rate",
 		"heart_rate_variability",
@@ -203,10 +206,10 @@ export function normalizeSleep(dp: RawDataPoint): SleepSummary | null {
 
 	const summary = pick(s, "sleepSummary", "summary") ?? {};
 	const stages: SleepSummary["stages"] = {};
-	const stageSummaries: any[] = pick(summary, "stageSummaries", "stageSummary") ?? [];
+	const stageSummaries: any[] = pick(summary, "stagesSummary", "stageSummaries", "stageSummary") ?? [];
 	for (const st of stageSummaries) {
 		const type = String(pick(st, "stage", "type") ?? "").toUpperCase();
-		const mins = parseDurationSeconds(pick(st, "duration")) / 60;
+		const mins = num(st.minutes) ?? parseDurationSeconds(pick(st, "duration")) / 60;
 		if (type === "LIGHT") stages.light = round((stages.light ?? 0) + mins, 0);
 		else if (type === "DEEP") stages.deep = round((stages.deep ?? 0) + mins, 0);
 		else if (type === "REM") stages.rem = round((stages.rem ?? 0) + mins, 0);
@@ -242,10 +245,10 @@ export function normalizeSleep(dp: RawDataPoint): SleepSummary | null {
 	const efficiency = minutesAsleep != null && inBed > 0 ? round((minutesAsleep / inBed) * 100, 0) : undefined;
 
 	return {
-		date: end.slice(0, 10),
+		date: interval.civilEndTime?.date ? civilToString(interval.civilEndTime.date) : end.slice(0, 10),
 		start,
 		end,
-		type: pick(s, "sleepType", "type"),
+		type: s.metadata?.mainSleep === false ? "SECONDARY" : pick(s, "sleepType", "type"),
 		minutesAsleep: round(minutesAsleep, 0),
 		hoursAsleep: minutesAsleep != null ? round(minutesAsleep / 60, 2) : undefined,
 		minutesAwake: round(minutesAwake, 0),
@@ -310,6 +313,7 @@ export interface DailyRow {
 	azmTotal?: number;
 	weightKg?: number;
 	sleepHours?: number;
+	skinDeltaC?: number;
 }
 
 /** Date string from a rollup row, tolerant of the documented shapes. */
@@ -389,7 +393,11 @@ export function normalizeDailySample(dataType: string, dp: RawDataPoint): { date
 	if (typeof when === "string") date = when.slice(0, 10);
 	else if (when && typeof when === "object") date = civilToString(when as CivilDate);
 	if (!date) return null;
-	const value = num(pick(s, "bpm", "beatsPerMinute", "millis", "rmssdMillis", "value"));
+	if (dataType === "daily-sleep-temperature-derivations") {
+		const n = num(s.nightlyTemperatureCelsius), b = num(s.baselineTemperatureCelsius);
+		return n == null || b == null ? null : { date, value: Math.round((n-b)*100)/100 };
+	}
+	const value = num(pick(s, "averageHeartRateVariabilityMilliseconds", "bpm", "beatsPerMinute", "millis", "rmssdMillis", "value"));
 	if (value == null) return null;
 	return { date, value };
 }

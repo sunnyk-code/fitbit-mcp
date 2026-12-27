@@ -85,7 +85,7 @@ describe("helpers", () => {
 	it("builds filter fields", () => {
 		assert.equal(filterFieldFor("steps"), "steps.interval.start_time");
 		assert.equal(filterFieldFor("heart-rate"), "heart_rate.sample_time.physical_time");
-		assert.equal(filterFieldFor("daily-resting-heart-rate"), "daily_resting_heart_rate.sample_time.physical_time");
+		assert.equal(filterFieldFor("daily-resting-heart-rate"), "daily_resting_heart_rate.date");
 	});
 	it("averages and percent change", () => {
 		assert.equal(average([1, undefined, 3]), 2);

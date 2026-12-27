@@ -1,3 +1,4 @@
+import { recovery, trends } from "./recovery";
 /**
  * The MCP tools Claude sees. Each returns compact JSON text.
  */
@@ -25,9 +26,9 @@ const errorResult = (err: unknown) => {
 function hint(err: HealthApiError): string {
 	if (err.status === 401) return "The Google login expired. Remove and re-add the connector in Claude to sign in again.";
 	if (err.status === 403)
-		return "Google refused access. Make sure the Google Health API is enabled in your Cloud project and this account is a test user. Detail: " + err.body.slice(0, 300);
+		return "Google refused access. Make sure the Google Health API is enabled in your Cloud project and this account is a test user.";
 	if (err.status === 429) return "Rate limited by Google. Try again in a minute.";
-	return err.body.slice(0, 300);
+	return "Try again later.";
 }
 
 const daysParam = (max: number, def: number) =>
@@ -37,6 +38,22 @@ export function buildServer(env: TokenEnv, props: Props): McpServer {
 	const server = new McpServer({ name: "fitbit-mcp", version: "0.1.0" });
 
 	const client = async () => new HealthClient(await getAccessToken(env, props.userId));
+
+	server.registerTool("get_recovery", {
+		description: "Morning briefing in New York. Today's sleep, HRV, resting pulse and skin temperature vs prior 30 days plus yesterday's activity. Report missing fields. No clinical or Fitbit readiness score.",
+		inputSchema: {}, annotations: {readOnlyHint:true},
+	}, async () => {
+		try { return json(recovery(await getDailyRows(await client(), 32))); }
+		catch (err) { return errorResult(err); }
+	});
+
+	server.registerTool("get_recovery_trends", {
+		description: "Compare two adjacent completed periods of recovery and activity, excluding today. Return means, sample counts and changes.",
+		inputSchema: {days:z.number().int().min(3).max(30).default(7)}, annotations: {readOnlyHint:true},
+	}, async ({days}) => {
+		try { return json(trends(await getDailyRows(await client(), 2*days+2), days)); }
+		catch (err) { return errorResult(err); }
+	});
 
 	server.registerTool(
 		"get_daily_summary",
@@ -180,7 +197,7 @@ export function buildServer(env: TokenEnv, props: Props): McpServer {
 			description:
 				"Advanced: fetch raw Google Health API data points for any data type (e.g. 'steps', 'heart-rate', 'sleep', 'oxygen-saturation'). Use when a summary tool is missing something.",
 			inputSchema: {
-				dataType: z.string().describe("Kebab-case data type, e.g. 'oxygen-saturation'"),
+				dataType: z.string().regex(/^[a-z][a-z0-9-]{0,75}$/).describe("Kebab-case data type, e.g. 'oxygen-saturation'"),
 				days: daysParam(30, 1),
 				limit: z.number().int().min(1).max(500).default(50),
 			},

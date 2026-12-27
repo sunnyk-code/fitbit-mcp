@@ -32,7 +32,7 @@ export class NotConnectedError extends Error {
 	constructor() {
 		super(
 			"This Google account isn't connected to Fitbit data yet, or the connection expired. " +
-				"Remove the connector in Claude and add it again to sign in with Google.",
+				"Remove the connector in Muse and add it again to sign in with Google.",
 		);
 		this.name = "NotConnectedError";
 	}
@@ -54,6 +54,7 @@ export async function getAccessToken(env: TokenEnv, userId: string): Promise<str
 			refreshToken,
 		});
 	} catch (err) {
+		if (!(err instanceof Error) || err.message !== "invalid_grant") throw err;
 		// A revoked / expired refresh token (e.g. Google "Testing" apps expire after 7 days).
 		await env.OAUTH_KV.delete(REFRESH_KEY(userId));
 		throw new NotConnectedError();

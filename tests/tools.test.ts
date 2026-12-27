@@ -2,7 +2,7 @@
  * End-to-end test of the MCP tools with Google's API mocked.
  * Talks to the server over an in-memory MCP transport, exactly as a client would.
  */
-import { describe, it, before, after } from "node:test";
+import { describe, it, before, after, mock } from "node:test";
 import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -83,10 +83,25 @@ const text = (r: any) => JSON.parse(r.content[0].text);
 
 describe("MCP tools", () => {
 	before(() => {
+		mock.timers.enable({apis:["Date"], now: Date.parse("2026-09-24T18:00:00Z")});
 		globalThis.fetch = fakeFetch as typeof fetch;
 	});
 	after(() => {
+		mock.timers.reset();
 		globalThis.fetch = realFetch;
+	});
+
+	it("serves both new tools through the MCP transport", async () => {
+		const kv = new FakeKV();
+		await kv.put("google:refresh:u1", "good-refresh");
+		const client = await connect(kv);
+		const report = text(await client.callTool({name:"get_recovery", arguments:{}}));
+		assert.equal(report.metrics.hrvMs.current.mean,42);
+		assert.equal(report.metrics.sleepHours.current.mean,7.42);
+		assert.equal(report.metrics.restingHr.delta,null);
+		const trend = text(await client.callTool({name:"get_recovery_trends", arguments:{days:7}}));
+		assert.equal(trend.end,"2026-09-23");
+		assert.equal(trend.metrics.hrvMs.current.n,0);
 	});
 
 	it("lists all tools", async () => {
@@ -95,7 +110,7 @@ describe("MCP tools", () => {
 		const { tools } = await client.listTools();
 		assert.deepEqual(
 			tools.map((t) => t.name).sort(),
-			["get_activity", "get_daily_summary", "get_devices", "get_heart", "get_raw", "get_sleep", "get_trends", "get_workouts"],
+			["get_activity", "get_daily_summary", "get_devices", "get_heart", "get_raw", "get_recovery", "get_recovery_trends", "get_sleep", "get_trends", "get_workouts"],
 		);
 	});
 

@@ -29,6 +29,7 @@ import {
 export interface Env {
 	OAUTH_KV: KVNamespace;
 	OAUTH_PROVIDER: OAuthHelpers;
+	OWNER_EMAIL: string;
 	GOOGLE_CLIENT_ID: string;
 	GOOGLE_CLIENT_SECRET: string;
 	COOKIE_ENCRYPTION_KEY: string;
@@ -38,7 +39,7 @@ const app = new Hono<{ Bindings: Env }>();
 
 const SERVER_INFO = {
 	name: "Fitbit MCP",
-	description: "Lets Claude read your Fitbit / Pixel Watch data (steps, sleep, heart rate, workouts) via Google Health. Read-only.",
+	description: "Lets the approved client read your Fitbit / Pixel Watch data (steps, sleep, heart rate, workouts) via Google Health. Read-only.",
 };
 
 // ---------- Public pages ----------
@@ -172,6 +173,7 @@ async function completeGoogleLogin(env: Env, requestUrl: string, code: string) {
 		redirectUri: new URL("/callback", requestUrl).href,
 	});
 	const user = await fetchGoogleUser(tokens.access_token);
+	if (!env.OWNER_EMAIL || user.email.toLowerCase() !== env.OWNER_EMAIL.trim().toLowerCase()) throw new Error("Private connector");
 	await storeTokens(env, user.id, tokens);
 	return user;
 }
@@ -214,8 +216,7 @@ app.get("/dashboard/data", async (c) => {
 		return c.json({ days, trend: buildTrend(rows, days), sleep, workouts, generatedAt: new Date().toISOString() });
 	} catch (err: any) {
 		if (err instanceof NotConnectedError) return c.json({ error: "not_connected", message: err.message }, 401);
-		console.error(err);
-		return c.json({ error: "upstream", message: err?.message ?? String(err) }, 502);
+		return c.json({ error: "upstream", message: "Google Health request failed" }, 502);
 	}
 });
 
