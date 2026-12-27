@@ -37,6 +37,14 @@ export interface Env {
 
 const app = new Hono<{ Bindings: Env }>();
 
+app.use("*", async (c, next) => {
+	if (!c.env.OWNER_EMAIL || !c.env.GOOGLE_CLIENT_ID || !c.env.GOOGLE_CLIENT_SECRET ||
+		!c.env.COOKIE_ENCRYPTION_KEY || c.env.COOKIE_ENCRYPTION_KEY.length < 32) {
+		return c.text("Connector setup incomplete", 503);
+	}
+	await next();
+});
+
 const SERVER_INFO = {
 	name: "Fitbit MCP",
 	description: "Lets the approved client read your Fitbit / Pixel Watch data (steps, sleep, heart rate, workouts) via Google Health. Read-only.",

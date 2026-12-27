@@ -2,7 +2,7 @@
  * Cloudflare Worker configuration for fitbit-mcp.
  * Docs: https://developers.cloudflare.com/workers/wrangler/configuration/
  *
- * You normally don't need to edit this by hand — `npm run setup` fills in the KV id.
+ * Wrangler provisions the dedicated KV binding during deployment.
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
@@ -12,8 +12,7 @@
 	"compatibility_flags": ["nodejs_compat"],
 	"kv_namespaces": [
 		{
-			"binding": "OAUTH_KV",
-			"id": "<Add-KV-ID>"
+			"binding": "OAUTH_KV"
 		}
 	],
 	"observability": {
